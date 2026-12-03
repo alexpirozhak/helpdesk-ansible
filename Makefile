@@ -7,7 +7,7 @@ VENV := .venv
 PY := $(VENV)/bin/python
 LAB_VAULT_PASSWORD := helpdesk-lab-2026
 
-.PHONY: help setup vault-pass lab-up lab-down ping deploy-all deploy rollback verify \
+.PHONY: help setup vault-pass lab-up lab-down lab-stop lab-start ping deploy-all deploy rollback verify \
         idempotency load lint test ci dashboards status logs clean
 
 help: ## Показати список команд
@@ -27,7 +27,13 @@ vault-pass: ## Створити файл пароля Ansible Vault для ла�
 lab-up: ## Підняти лабораторний стенд (5 серверів у Docker)
 	./lab/up.sh
 
-lab-down: ## Зупинити стенд (контейнери видаляються)
+lab-stop: ## Призупинити стенд без втрати даних (можна вимикати комп'ютер)
+	cd lab && docker compose stop
+
+lab-start: ## Запустити призупинений стенд (усі сервіси піднімаються самі)
+	cd lab && docker compose start
+
+lab-down: ## ВИДАЛИТИ стенд разом з усіма даними (БД, метрики); потім потрібні lab-up і deploy-all
 	./lab/down.sh
 
 ping: vault-pass ## Перевірити SSH-доступ Ansible до всіх серверів

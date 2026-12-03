@@ -56,7 +56,7 @@
   ansible.builtin.command: >-
     {{ helpdesk_release_dir }}/venv/bin/pip install --no-deps --force-reinstall
     {{ helpdesk_artifacts_dir }}/{{ helpdesk_wheel_path | basename }}
-  when: helpdesk_wheel.changed
+  when: helpdesk_wheel.changed  # noqa: no-handler (має виконатися до перезапуску та health check)
   changed_when: true
 
 - name: Сформувати файл змінних середовища (містить секрети)

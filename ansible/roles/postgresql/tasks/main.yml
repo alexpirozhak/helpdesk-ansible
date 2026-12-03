@@ -41,6 +41,7 @@
   community.postgresql.postgresql_user:
     name: "{{ helpdesk_db_user }}"
     password: "{{ helpdesk_db_password }}"
+  become: true
   become_user: postgres
   no_log: true
 
@@ -50,12 +51,14 @@
     owner: "{{ helpdesk_db_user }}"
     encoding: UTF-8
     template: template0
+  become: true
   become_user: postgres
 
 - name: Створити користувача для postgres_exporter
   community.postgresql.postgresql_user:
     name: "{{ postgres_exporter_user }}"
     password: "{{ postgres_exporter_password }}"
+  become: true
   become_user: postgres
   no_log: true
 
@@ -63,6 +66,7 @@
   community.postgresql.postgresql_membership:
     groups: pg_monitor
     target_roles: "{{ postgres_exporter_user }}"
+  become: true
   become_user: postgres
 
 - name: Налаштувати postgres_exporter

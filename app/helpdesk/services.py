@@ -124,8 +124,12 @@ def get_stats(session: Session) -> Stats:
         return {key: count for key, count in session.execute(select(column, func.count()).group_by(column))}
 
     by_status = grouped(Ticket.status)
-    resolved = session.scalars(select(Ticket).where(Ticket.resolved_at.is_not(None))).all()
-    durations = [(t.resolved_at - t.created_at).total_seconds() / 3600 for t in resolved]
+    # Читаємо «сирі» стовпці, а не ORM-об'єкти: інакше SQLAlchemy поверне з identity map
+    # застарілі екземпляри (resolved_at = None), якщо заявку щойно вирішив інший запит (баг v1.1.0).
+    rows = session.execute(
+        select(Ticket.created_at, Ticket.resolved_at).where(Ticket.resolved_at.is_not(None))
+    ).all()
+    durations = [(resolved - created).total_seconds() / 3600 for created, resolved in rows]
     open_tickets = session.scalars(select(Ticket).where(Ticket.status.in_(OPEN_STATUSES))).all()
     return Stats(
         total=sum(by_status.values()),

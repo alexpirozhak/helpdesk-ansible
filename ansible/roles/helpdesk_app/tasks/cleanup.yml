@@ -5,7 +5,7 @@
     file_type: directory
   register: helpdesk_releases
 
-- name: Видалити релізи, старші за {{ helpdesk_keep_releases }} останніх
+- name: Видалити застарілі релізи (залишаються лише останні helpdesk_keep_releases)
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent

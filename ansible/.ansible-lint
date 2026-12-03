@@ -1,0 +1,7 @@
+---
+profile: production
+exclude_paths:
+  - collections/
+  - .vault_pass
+skip_list:
+  - var-naming[no-role-prefix]   # спільні змінні (helpdesk_*, prometheus_*) свідомо використовуються кількома ролями

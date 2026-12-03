@@ -83,3 +83,23 @@ def test_stats_avg_resolution(client, ticket):
     stats = client.get("/api/stats").json()
     assert stats["avg_resolution_hours"] is not None
     assert stats["avg_resolution_hours"] >= 0
+
+
+def test_stats_race_with_stale_identity_map(client, ticket):
+    """Регресійний тест для бага v1.1.0 (знайдений навантажувальним тестом).
+
+    Сесія A завантажила заявку (resolved_at = None), паралельний запит у сесії B
+    вирішив її. get_stats у сесії A не повинна падати з TypeError.
+    """
+    from helpdesk import services
+
+    factory = client.app.state.session_factory
+    with factory() as session_a:
+        loaded = services.list_tickets(session_a)  # заявка потрапляє в identity map сесії A
+        with factory() as session_b:
+            t = services.get_ticket(session_b, ticket["id"])
+            services.change_status(session_b, t, "in_progress")
+            services.change_status(session_b, t, "resolved")
+        stats = services.get_stats(session_a)
+        assert loaded  # посилання утримує об'єкти в identity map, як у веб-маршруті
+    assert stats.avg_resolution_hours is not None

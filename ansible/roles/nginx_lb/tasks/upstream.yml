@@ -10,10 +10,10 @@
 - name: Перевірити конфігурацію Nginx
   ansible.builtin.command: nginx -t
   changed_when: false
-  when: nginx_upstream.changed
+  when: nginx_upstream.changed  # noqa: no-handler (вивід вузла має відбутися синхронно, до оновлення)
 
 - name: Плавно перезавантажити Nginx (без розриву з'єднань)
   ansible.builtin.systemd_service:
     name: nginx
     state: reloaded
-  when: nginx_upstream.changed
+  when: nginx_upstream.changed  # noqa: no-handler (вивід вузла має відбутися синхронно, до оновлення)

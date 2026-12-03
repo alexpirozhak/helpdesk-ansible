@@ -30,7 +30,7 @@
       failed_when: false
 
     - name: Перевірити наявність незакомічених змін у коді застосунку
-      ansible.builtin.command: git status --porcelain -- .
+      ansible.builtin.command: git status --porcelain -- .  # noqa: command-instead-of-module (модуль git не вміє status)
       args:
         chdir: "{{ app_src_dir }}"
       register: git_dirty
@@ -50,7 +50,7 @@
 
     - name: Зібрати wheel-пакет застосунку
       ansible.builtin.command:
-        argv: [ "{{ build_python }}", -m, pip, wheel, --no-deps, --quiet, --wheel-dir, "{{ dist_dir }}", "{{ app_src_dir }}" ]
+        argv: ["{{ build_python }}", -m, pip, wheel, --no-deps, --quiet, --wheel-dir, "{{ dist_dir }}", "{{ app_src_dir }}"]
       environment:
         # відтворювана збірка: однаковий код -> побітово однаковий артефакт
         SOURCE_DATE_EPOCH: "1767225600"

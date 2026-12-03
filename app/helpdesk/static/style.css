@@ -11,7 +11,7 @@ a:hover { text-decoration: underline; }
 .container { max-width:1200px; margin:24px auto; padding:0 24px; }
 .footer { text-align:center; color:var(--muted); font-size:13px; padding:24px; }
 .footer .instance { color:#047857; }
-.cards { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:20px; }
+.cards { display:grid; grid-template-columns:repeat(5,1fr); gap:16px; margin-bottom:20px; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
 .card .num { font-size:30px; font-weight:700; }
 .card .lbl { color:var(--muted); font-size:13px; }

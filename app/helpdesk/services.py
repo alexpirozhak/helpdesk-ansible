@@ -124,6 +124,8 @@ def get_stats(session: Session) -> Stats:
         return {key: count for key, count in session.execute(select(column, func.count()).group_by(column))}
 
     by_status = grouped(Ticket.status)
+    resolved = session.scalars(select(Ticket).where(Ticket.resolved_at.is_not(None))).all()
+    durations = [(t.resolved_at - t.created_at).total_seconds() / 3600 for t in resolved]
     open_tickets = session.scalars(select(Ticket).where(Ticket.status.in_(OPEN_STATUSES))).all()
     return Stats(
         total=sum(by_status.values()),
@@ -132,4 +134,5 @@ def get_stats(session: Session) -> Stats:
         by_status=by_status,
         by_priority=grouped(Ticket.priority),
         by_category=grouped(Ticket.category),
+        avg_resolution_hours=round(sum(durations) / len(durations), 2) if durations else None,
     )

@@ -74,3 +74,12 @@ def test_stats(client, ticket):
     assert stats["total"] == 1
     assert stats["open"] == 1
     assert stats["by_priority"] == {"high": 1}
+    assert stats["avg_resolution_hours"] is None
+
+
+def test_stats_avg_resolution(client, ticket):
+    client.patch(f"/api/tickets/{ticket['id']}", json={"status": "in_progress"})
+    client.patch(f"/api/tickets/{ticket['id']}", json={"status": "resolved"})
+    stats = client.get("/api/stats").json()
+    assert stats["avg_resolution_hours"] is not None
+    assert stats["avg_resolution_hours"] >= 0

@@ -1,0 +1,81 @@
+---
+- name: Встановити PostgreSQL, драйвер psycopg2 та postgres_exporter
+  ansible.builtin.apt:
+    name:
+      - "postgresql-{{ postgresql_version }}"
+      - python3-psycopg2
+      - prometheus-postgres-exporter
+    state: present
+    install_recommends: false
+
+- name: Налаштувати мережеві параметри PostgreSQL
+  ansible.builtin.lineinfile:
+    path: "{{ postgresql_conf_dir }}/postgresql.conf"
+    regexp: "^#?{{ item.key }}\\s*="
+    line: "{{ item.key }} = {{ item.value }}"
+  loop:
+    - { key: listen_addresses, value: "'{{ postgresql_listen_addresses }}'" }
+    - { key: max_connections, value: "{{ postgresql_max_connections }}" }
+  notify: Перезапустити PostgreSQL
+
+- name: Дозволити підключення з серверів застосунку (pg_hba.conf)
+  ansible.builtin.blockinfile:
+    path: "{{ postgresql_conf_dir }}/pg_hba.conf"
+    marker: "# {mark} ANSIBLE MANAGED: helpdesk app servers"
+    block: |
+      {% for ip in postgresql_allowed_hosts %}
+      host    {{ helpdesk_db_name }}    {{ helpdesk_db_user }}    {{ ip }}/32    scram-sha-256
+      {% endfor %}
+  notify: Перечитати конфігурацію PostgreSQL
+
+- name: Запустити PostgreSQL
+  ansible.builtin.systemd_service:
+    name: postgresql
+    state: started
+    enabled: true
+
+- name: Застосувати зміни конфігурації до створення БД
+  ansible.builtin.meta: flush_handlers
+
+- name: Створити користувача БД застосунку
+  community.postgresql.postgresql_user:
+    name: "{{ helpdesk_db_user }}"
+    password: "{{ helpdesk_db_password }}"
+  become_user: postgres
+  no_log: true
+
+- name: Створити базу даних застосунку
+  community.postgresql.postgresql_db:
+    name: "{{ helpdesk_db_name }}"
+    owner: "{{ helpdesk_db_user }}"
+    encoding: UTF-8
+    template: template0
+  become_user: postgres
+
+- name: Створити користувача для postgres_exporter
+  community.postgresql.postgresql_user:
+    name: "{{ postgres_exporter_user }}"
+    password: "{{ postgres_exporter_password }}"
+  become_user: postgres
+  no_log: true
+
+- name: Надати користувачу експортера роль pg_monitor
+  community.postgresql.postgresql_membership:
+    groups: pg_monitor
+    target_roles: "{{ postgres_exporter_user }}"
+  become_user: postgres
+
+- name: Налаштувати postgres_exporter
+  ansible.builtin.template:
+    src: postgres-exporter.default.j2
+    dest: /etc/default/prometheus-postgres-exporter
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Перезапустити postgres_exporter
+
+- name: Запустити postgres_exporter
+  ansible.builtin.systemd_service:
+    name: prometheus-postgres-exporter
+    state: started
+    enabled: true

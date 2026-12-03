@@ -1,0 +1,7 @@
+---
+postgresql_version: 16
+postgresql_conf_dir: "/etc/postgresql/{{ postgresql_version }}/main"
+postgresql_listen_addresses: "*"
+postgresql_max_connections: 100
+# з яких вузлів дозволено підключення до БД застосунку
+postgresql_allowed_hosts: "{{ groups['app'] | map('extract', hostvars, 'private_ip') | list }}"

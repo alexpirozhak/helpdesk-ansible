@@ -1,0 +1,62 @@
+# {{ ansible_managed }}
+groups:
+  - name: availability
+    rules:
+      - alert: TargetDown
+        expr: up == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "Ціль {{ '{{' }} $labels.job {{ '}}' }}/{{ '{{' }} $labels.instance {{ '}}' }} недоступна"
+          description: "Prometheus не може зібрати метрики понад 30 секунд."
+      - alert: HelpdeskAllInstancesDown
+        expr: sum(up{job="helpdesk"}) == 0
+        for: 15s
+        labels: { severity: critical }
+        annotations:
+          summary: "Усі екземпляри HelpDesk недоступні — сервіс не працює"
+      - alert: DatabaseDown
+        expr: pg_up == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "PostgreSQL недоступний"
+
+  - name: helpdesk-slo
+    rules:
+      - alert: HelpdeskHighErrorRate
+        expr: |
+          sum(rate(helpdesk_http_requests_total{status=~"5.."}[2m]))
+            / clamp_min(sum(rate(helpdesk_http_requests_total[2m])), 1e-9) > 0.05
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "Частка помилок 5xx перевищує 5%"
+      - alert: HelpdeskHighLatency
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(helpdesk_http_request_duration_seconds_bucket[5m]))) > 0.5
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "95-й перцентиль часу відповіді перевищує 500 мс"
+      - alert: HelpdeskSlaBreaches
+        expr: max(helpdesk_tickets_overdue) > 10
+        for: 10m
+        labels: { severity: info }
+        annotations:
+          summary: "Понад 10 відкритих заявок із порушеним SLA"
+
+  - name: hosts
+    rules:
+      - alert: HostLowDiskSpace
+        expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"} < 0.10
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "На {{ '{{' }} $labels.instance {{ '}}' }} залишилось менше 10% диска"
+      - alert: HostHighCpu
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100) > 90
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Завантаження CPU на {{ '{{' }} $labels.instance {{ '}}' }} понад 90%"

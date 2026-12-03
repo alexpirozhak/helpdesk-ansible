@@ -1,0 +1,117 @@
+---
+# Автоматизовані smoke-тести розгорнутої системи (виконуються з керуючого вузла).
+# Використання:  ansible-playbook verify.yml
+
+- name: Перевірка (валідація) розгорнутої системи HelpDesk
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: "[LB] Балансувальник відповідає"
+      ansible.builtin.uri:
+        url: "{{ public_app_url }}/lb-health"
+        return_content: true
+
+    - name: "[APP] Health check через балансувальник (застосунок + БД)"
+      ansible.builtin.uri:
+        url: "{{ public_app_url }}/health"
+      register: health
+      failed_when: health.status != 200 or health.json.database != 'ok'
+
+    - name: "[APP] Головна сторінка веб-інтерфейсу"
+      ansible.builtin.uri:
+        url: "{{ public_app_url }}/"
+        return_content: true
+      register: index_page
+      failed_when: "'HelpDesk' not in index_page.content"
+
+    - name: "[API] Створення заявки"
+      ansible.builtin.uri:
+        url: "{{ public_app_url }}/api/tickets"
+        method: POST
+        body_format: json
+        body:
+          title: "Smoke-тест після розгортання"
+          requester: "Ansible verify.yml"
+          category: other
+          priority: low
+        status_code: 201
+      register: created
+
+    - name: "[API] Читання створеної заявки"
+      ansible.builtin.uri:
+        url: "{{ public_app_url }}/api/tickets/{{ created.json.id }}"
+      register: fetched
+      failed_when: fetched.json.title != 'Smoke-тест після розгортання'
+
+    - name: "[API] Зміна статусу заявки (бізнес-логіка)"
+      ansible.builtin.uri:
+        url: "{{ public_app_url }}/api/tickets/{{ created.json.id }}"
+        method: PATCH
+        body_format: json
+        body: { status: closed }
+      register: patched
+      failed_when: patched.json.status != 'closed'
+
+    - name: "[LB] Серія запитів для перевірки балансування"
+      ansible.builtin.uri:
+        url: "{{ public_app_url }}/health"
+      register: lb_probe
+      loop: "{{ range(0, 12) | list }}"
+      loop_control:
+        label: "запит {{ item }}"
+
+    - name: "[LB] Запити обслуговано всіма серверами застосунку"
+      ansible.builtin.assert:
+        that: served_by | length == groups['app'] | length
+        success_msg: "Запити розподілено між: {{ served_by | join(', ') }}"
+        fail_msg: "Запити обслуговано лише: {{ served_by | join(', ') }}"
+      vars:
+        served_by: "{{ lb_probe.results | map(attribute='json') | map(attribute='instance') | unique | sort }}"
+
+    - name: "[SEC] Метрики застосунку не доступні через балансувальник"
+      ansible.builtin.uri:
+        url: "{{ public_app_url }}/metrics"
+        status_code: 403
+
+    - name: "[MON] Усі цілі Prometheus у стані UP"
+      ansible.builtin.uri:
+        url: "{{ public_prometheus_url }}/api/v1/targets?state=active"
+      register: targets
+      until: targets.json.data.activeTargets | rejectattr('health', 'equalto', 'up') | list | length == 0
+      retries: 12
+      delay: 5
+
+    - name: "[MON] Правила оповіщень завантажено"
+      ansible.builtin.uri:
+        url: "{{ public_prometheus_url }}/api/v1/rules"
+      register: rules
+      failed_when: rules.json.data.groups | length < 3
+
+    - name: "[MON] Grafana: джерело даних Prometheus працює"
+      ansible.builtin.uri:
+        url: "{{ public_grafana_url }}/api/datasources/uid/prometheus/health"
+        user: "{{ grafana_admin_user }}"
+        password: "{{ grafana_admin_password }}"
+        force_basic_auth: true
+      register: ds_health
+      failed_when: ds_health.json.status != 'OK'
+
+    - name: "[MON] Grafana: дашборди розгорнуто"
+      ansible.builtin.uri:
+        url: "{{ public_grafana_url }}/api/search?tag=helpdesk"
+        user: "{{ grafana_admin_user }}"
+        password: "{{ grafana_admin_password }}"
+        force_basic_auth: true
+      register: dashboards
+      failed_when: dashboards.json | length < 2
+
+    - name: Підсумок перевірки
+      ansible.builtin.debug:
+        msg:
+          - "Версія застосунку: {{ health.json.version }} ({{ health.json.git_sha }})"
+          - "Цілей моніторингу: {{ targets.json.data.activeTargets | length }}, усі UP"
+          - "Груп правил оповіщень: {{ rules.json.data.groups | length }}"
+          - "Дашборди Grafana: {{ dashboards.json | map(attribute='title') | join('; ') }}"
+          - "Застосунок: {{ public_app_url }} | Grafana: {{ public_grafana_url }} | Prometheus: {{ public_prometheus_url }}"

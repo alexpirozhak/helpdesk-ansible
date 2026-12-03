@@ -1,0 +1,20 @@
+---
+helpdesk_user: helpdesk
+helpdesk_home: /opt/helpdesk
+helpdesk_config_dir: /etc/helpdesk
+helpdesk_releases_dir: "{{ helpdesk_home }}/releases"
+helpdesk_artifacts_dir: "{{ helpdesk_home }}/artifacts"
+helpdesk_current_link: "{{ helpdesk_home }}/current"
+helpdesk_port: 8000
+helpdesk_keep_releases: 3
+helpdesk_seed_demo_data: false
+helpdesk_db_host: "{{ hostvars[groups['database'][0]].private_ip }}"
+helpdesk_database_url: >-
+  postgresql+psycopg://{{ helpdesk_db_user }}:{{ helpdesk_db_password | urlencode }}@{{ helpdesk_db_host }}:5432/{{ helpdesk_db_name }}
+# дозволяємо заголовки X-Forwarded-* лише від балансувальника
+helpdesk_trusted_proxies: "{{ groups['loadbalancer'] | map('extract', hostvars, 'private_ip') | join(',') }}"
+
+# Параметри артефакту встановлюються етапом збірки (play на localhost у deploy.yml)
+helpdesk_wheel_path: "{{ hostvars['localhost']['helpdesk_wheel_path'] }}"
+helpdesk_release_id: "{{ hostvars['localhost']['helpdesk_release_id'] }}"
+helpdesk_git_sha: "{{ hostvars['localhost']['helpdesk_git_sha'] }}"

@@ -1,0 +1,9 @@
+---
+common_packages:
+  - curl
+  - ca-certificates
+  - gnupg
+  - acl
+  - tzdata
+  - htop
+  - vim-tiny

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Заявки{% endblock %}
+{% block content %}
+<section class="cards">
+  <div class="card"><div class="num">{{ stats.total }}</div><div class="lbl">Усього заявок</div></div>
+  <div class="card"><div class="num">{{ stats.open }}</div><div class="lbl">Відкриті</div></div>
+  <div class="card {% if stats.overdue %}warn{% endif %}"><div class="num">{{ stats.overdue }}</div><div class="lbl">Прострочені (SLA)</div></div>
+  <div class="card"><div class="num">{{ stats.by_status.get('resolved', 0) + stats.by_status.get('closed', 0) }}</div><div class="lbl">Вирішені / закриті</div></div>
+</section>
+
+<form class="filters" method="get" action="/">
+  <input type="search" name="q" value="{{ filters.q }}" placeholder="Пошук за темою, описом, заявником">
+  <select name="status">
+    <option value="">Усі статуси</option>
+    <option value="open" {% if filters.status == 'open' %}selected{% endif %}>Відкриті</option>
+    {% for key, label in STATUS_LABELS.items() %}
+    <option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <select name="priority">
+    <option value="">Усі пріоритети</option>
+    {% for key, label in PRIORITY_LABELS.items() %}
+    <option value="{{ key }}" {% if filters.priority == key %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <select name="category">
+    <option value="">Усі категорії</option>
+    {% for key, label in CATEGORY_LABELS.items() %}
+    <option value="{{ key }}" {% if filters.category == key %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn" type="submit">Фільтрувати</button>
+</form>
+
+<table class="tickets">
+  <thead>
+    <tr><th>№</th><th>Тема</th><th>Категорія</th><th>Пріоритет</th><th>Статус</th><th>Заявник</th><th>Виконавець</th><th>Створено</th></tr>
+  </thead>
+  <tbody>
+  {% for t in tickets %}
+    <tr class="{% if t.is_overdue %}overdue{% endif %}">
+      <td>#{{ t.id }}</td>
+      <td><a href="/tickets/{{ t.id }}">{{ t.title }}</a></td>
+      <td>{{ CATEGORY_LABELS.get(t.category, t.category) }}</td>
+      <td><span class="badge p-{{ t.priority }}">{{ PRIORITY_LABELS.get(t.priority, t.priority) }}</span></td>
+      <td><span class="badge s-{{ t.status }}">{{ STATUS_LABELS.get(t.status, t.status) }}</span></td>
+      <td>{{ t.requester }}</td>
+      <td>{{ t.assignee or "—" }}</td>
+      <td>{{ t.created_at | dt }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="empty">Заявок не знайдено</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

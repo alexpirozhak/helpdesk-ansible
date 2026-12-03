@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+upstream helpdesk_backend {
+    least_conn;
+{% for host in groups['app'] %}
+    server {{ hostvars[host].private_ip }}:{{ helpdesk_port }} max_fails=2 fail_timeout=10s{{ ' down' if host in nginx_drained_hosts else '' }};  # {{ host }}
+{% endfor %}
+    keepalive 16;
+}

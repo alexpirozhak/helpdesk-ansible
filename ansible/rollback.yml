@@ -1,0 +1,92 @@
+---
+# Відкат застосунку на попередній реліз (без простою, по одному вузлу).
+# Використання:  ansible-playbook rollback.yml
+
+- name: Відкат HelpDesk до попереднього релізу
+  hosts: app
+  serial: 1
+  max_fail_percentage: 0
+  vars:
+    helpdesk_home: /opt/helpdesk
+    helpdesk_port: 8000
+  tasks:
+    - name: Визначити активний реліз
+      ansible.builtin.stat:
+        path: "{{ helpdesk_home }}/current"
+      register: current_link
+
+    - name: Знайти всі релізи
+      ansible.builtin.find:
+        paths: "{{ helpdesk_home }}/releases"
+        file_type: directory
+      register: releases
+
+    - name: Обчислити попередній реліз
+      ansible.builtin.set_fact:
+        release_list: "{{ releases.files | sort(attribute='mtime') | map(attribute='path') | list }}"
+        current_release: "{{ current_link.stat.lnk_source }}"
+
+    - name: Переконатися, що є куди відкочуватися
+      ansible.builtin.assert:
+        that:
+          - current_release in release_list
+          - release_list.index(current_release) > 0
+        fail_msg: "Немає попереднього релізу для відкату (доступні: {{ release_list | map('basename') | list }})"
+
+    - name: Запам'ятати цільовий реліз
+      ansible.builtin.set_fact:
+        target_release: "{{ release_list[release_list.index(current_release) - 1] }}"
+
+    - name: Вивести вузол з балансування навантаження
+      ansible.builtin.include_role:
+        name: nginx_lb
+        tasks_from: upstream
+        apply:
+          delegate_to: "{{ lb_host }}"
+      vars:
+        nginx_drained_hosts: ["{{ inventory_hostname }}"]
+      loop: "{{ groups['loadbalancer'] }}"
+      loop_control:
+        loop_var: lb_host
+
+    - name: Перемкнути current на попередній реліз
+      ansible.builtin.file:
+        src: "{{ target_release }}"
+        dest: "{{ helpdesk_home }}/current"
+        state: link
+        force: true
+
+    - name: Оновити ідентифікатор версії у змінних середовища
+      ansible.builtin.lineinfile:
+        path: /etc/helpdesk/helpdesk.env
+        regexp: "^HELPDESK_GIT_SHA="
+        line: "HELPDESK_GIT_SHA={{ (target_release | basename).split('-', 1)[1] }}"
+
+    - name: Перезапустити сервіс
+      ansible.builtin.systemd_service:
+        name: helpdesk
+        state: restarted
+
+    - name: Перевірка готовності після відкату
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ helpdesk_port }}/health"
+      register: health
+      until: health.status == 200
+      retries: 30
+      delay: 2
+
+    - name: Повернути вузол у балансування навантаження
+      ansible.builtin.include_role:
+        name: nginx_lb
+        tasks_from: upstream
+        apply:
+          delegate_to: "{{ lb_host }}"
+      vars:
+        nginx_drained_hosts: []
+      loop: "{{ groups['loadbalancer'] }}"
+      loop_control:
+        loop_var: lb_host
+
+    - name: Результат відкату
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: {{ current_release | basename }} -> {{ target_release | basename }}"

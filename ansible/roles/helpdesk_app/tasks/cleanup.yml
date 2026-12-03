@@ -1,0 +1,14 @@
+---
+- name: Знайти наявні релізи
+  ansible.builtin.find:
+    paths: "{{ helpdesk_releases_dir }}"
+    file_type: directory
+  register: helpdesk_releases
+
+- name: Видалити релізи, старші за {{ helpdesk_keep_releases }} останніх
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ (helpdesk_releases.files | sort(attribute='mtime') | map(attribute='path') | list)
+       [:-(helpdesk_keep_releases | int)] | reject('equalto', helpdesk_release_dir) | list }}

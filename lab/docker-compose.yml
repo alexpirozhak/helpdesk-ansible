@@ -1,0 +1,48 @@
+# Лабораторний стенд: 5 серверів у ізольованій мережі 172.30.0.0/24.
+# На хост (ноутбук) пробрасуються лише SSH-порти для Ansible та
+# публічні порти сервісів (застосунок, Grafana, Prometheus).
+name: helpdesk-lab
+
+x-node: &node
+  image: helpdesk-lab-node:24.04
+  privileged: true          # потрібно для роботи systemd у контейнері
+  cgroup: host
+  tmpfs:
+    - /run
+    - /run/lock
+  volumes:
+    - /sys/fs/cgroup:/sys/fs/cgroup:rw
+  restart: unless-stopped
+
+services:
+  lb:
+    <<: *node
+    hostname: lb
+    networks: { labnet: { ipv4_address: 172.30.0.10 } }
+    ports: ["127.0.0.1:2210:22", "127.0.0.1:8080:80"]
+  app1:
+    <<: *node
+    hostname: app1
+    networks: { labnet: { ipv4_address: 172.30.0.11 } }
+    ports: ["127.0.0.1:2211:22"]
+  app2:
+    <<: *node
+    hostname: app2
+    networks: { labnet: { ipv4_address: 172.30.0.12 } }
+    ports: ["127.0.0.1:2212:22"]
+  db:
+    <<: *node
+    hostname: db
+    networks: { labnet: { ipv4_address: 172.30.0.20 } }
+    ports: ["127.0.0.1:2220:22"]
+  mon:
+    <<: *node
+    hostname: mon
+    networks: { labnet: { ipv4_address: 172.30.0.30 } }
+    ports: ["127.0.0.1:2230:22", "127.0.0.1:3000:3000", "127.0.0.1:9090:9090"]
+
+networks:
+  labnet:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

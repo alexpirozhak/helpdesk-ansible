@@ -1,0 +1,51 @@
+---
+- name: Встановити Nginx та nginx_exporter
+  ansible.builtin.apt:
+    name:
+      - nginx
+      - prometheus-nginx-exporter
+    state: present
+    install_recommends: false
+
+- name: Вимкнути стандартний сайт Nginx
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Перевірити та перезавантажити Nginx
+
+- name: Сформувати пул серверів застосунку (upstream)
+  ansible.builtin.template:
+    src: upstream.conf.j2
+    dest: /etc/nginx/conf.d/helpdesk_upstream.conf
+    mode: "0644"
+  notify: Перевірити та перезавантажити Nginx
+
+- name: Налаштувати віртуальний хост HelpDesk (reverse proxy + балансування)
+  ansible.builtin.template:
+    src: helpdesk.conf.j2
+    dest: /etc/nginx/sites-available/helpdesk.conf
+    mode: "0644"
+  notify: Перевірити та перезавантажити Nginx
+
+- name: Увімкнути віртуальний хост HelpDesk
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/helpdesk.conf
+    dest: /etc/nginx/sites-enabled/helpdesk.conf
+    state: link
+  notify: Перевірити та перезавантажити Nginx
+
+- name: Налаштувати nginx_exporter
+  ansible.builtin.template:
+    src: nginx-exporter.default.j2
+    dest: /etc/default/prometheus-nginx-exporter
+    mode: "0644"
+  notify: Перезапустити nginx_exporter
+
+- name: Запустити Nginx та nginx_exporter
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - nginx
+    - prometheus-nginx-exporter

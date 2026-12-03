@@ -1,0 +1,26 @@
+# {{ ansible_managed }}
+[Unit]
+Description=HelpDesk — ІС обліку заявок (FastAPI/Uvicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ helpdesk_user }}
+Group={{ helpdesk_user }}
+EnvironmentFile={{ helpdesk_config_dir }}/helpdesk.env
+WorkingDirectory={{ helpdesk_current_link }}
+ExecStart={{ helpdesk_current_link }}/venv/bin/uvicorn helpdesk.main:app \
+    --host 0.0.0.0 --port {{ helpdesk_port }} \
+    --proxy-headers --forwarded-allow-ips "{{ helpdesk_trusted_proxies }}" \
+    --timeout-graceful-shutdown 10 --no-access-log
+Restart=always
+RestartSec=3
+# обмеження привілеїв процесу
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,40 @@
+---
+- name: Оновити кеш пакетів APT
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Встановити базові пакети
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+    install_recommends: false
+
+- name: Налаштувати часовий пояс {{ timezone }}
+  ansible.builtin.file:
+    src: "/usr/share/zoneinfo/{{ timezone }}"
+    dest: /etc/localtime
+    state: link
+    force: true
+
+- name: Записати часовий пояс у /etc/timezone
+  ansible.builtin.copy:
+    content: "{{ timezone }}\n"
+    dest: /etc/timezone
+    mode: "0644"
+
+- name: Додати всі вузли інфраструктури до /etc/hosts
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} ANSIBLE MANAGED: helpdesk infrastructure"
+    block: |
+      {% for host in groups['all'] %}
+      {{ hostvars[host].private_ip }} {{ host }}
+      {% endfor %}
+    unsafe_writes: true  # у Docker /etc/hosts змонтовано, атомарна заміна неможлива
+
+- name: Встановити банер входу (motd)
+  ansible.builtin.template:
+    src: motd.j2
+    dest: /etc/motd
+    mode: "0644"

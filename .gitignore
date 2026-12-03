@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+app/build/
+*.egg-info/
+dist/
+app/helpdesk.db
+
+# Ansible
+ansible/.vault_pass
+ansible/collections/
+*.retry
+
+# Лабораторний стенд: приватний SSH-ключ генерується локально
+lab/ssh/
+
+# Тимчасові файли звіту
+docs/build/
+.DS_Store
+~$*.docx

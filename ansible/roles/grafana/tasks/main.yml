@@ -1,0 +1,94 @@
+---
+- name: Встановити залежності модуля deb822_repository
+  ansible.builtin.apt:
+    name: python3-debian
+    state: present
+    install_recommends: false
+
+- name: Створити каталог для ключів APT-репозиторіїв
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Завантажити GPG-ключ репозиторію Grafana
+  ansible.builtin.get_url:
+    url: https://apt.grafana.com/gpg.key
+    dest: /etc/apt/keyrings/grafana.asc
+    mode: "0644"
+
+- name: Підключити офіційний APT-репозиторій Grafana
+  ansible.builtin.deb822_repository:
+    name: grafana
+    types: deb
+    uris: https://apt.grafana.com
+    suites: stable
+    components: main
+    signed_by: /etc/apt/keyrings/grafana.asc
+  register: grafana_repo
+
+- name: Встановити Grafana
+  ansible.builtin.apt:
+    name: grafana
+    state: present
+    update_cache: "{{ grafana_repo.changed }}"
+
+- name: Сформувати головну конфігурацію Grafana
+  ansible.builtin.template:
+    src: grafana.ini.j2
+    dest: /etc/grafana/grafana.ini
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Перезапустити Grafana
+
+- name: Підключити Prometheus як джерело даних (provisioning)
+  ansible.builtin.template:
+    src: datasource.yml.j2
+    dest: /etc/grafana/provisioning/datasources/prometheus.yml
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Перезапустити Grafana
+
+- name: Налаштувати постачальника дашбордів (provisioning)
+  ansible.builtin.template:
+    src: dashboards.yml.j2
+    dest: /etc/grafana/provisioning/dashboards/helpdesk.yml
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Перезапустити Grafana
+
+- name: Створити каталог дашбордів
+  ansible.builtin.file:
+    path: "{{ grafana_dashboards_dir }}"
+    state: directory
+    owner: grafana
+    group: grafana
+    mode: "0755"
+
+- name: Скопіювати дашборди (dashboards as code)
+  ansible.builtin.copy:
+    src: "dashboards/"
+    dest: "{{ grafana_dashboards_dir }}/"
+    owner: grafana
+    group: grafana
+    mode: "0644"
+
+- name: Запустити Grafana
+  ansible.builtin.systemd_service:
+    name: grafana-server
+    state: started
+    enabled: true
+
+- name: Застосувати зміни конфігурації
+  ansible.builtin.meta: flush_handlers
+
+- name: Дочекатися готовності Grafana
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ grafana_port }}/api/health"
+  register: grafana_health
+  until: grafana_health.status == 200
+  retries: 40
+  delay: 3

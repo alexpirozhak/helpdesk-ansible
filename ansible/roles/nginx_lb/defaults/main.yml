@@ -1,0 +1,5 @@
+---
+nginx_listen_port: 80
+nginx_stub_status_port: 8081
+# вузли, тимчасово виведені з балансування (використовується під час rolling update)
+nginx_drained_hosts: []

@@ -1,0 +1,54 @@
+---
+- name: Встановити Prometheus
+  ansible.builtin.apt:
+    name: prometheus
+    state: present
+    install_recommends: false
+
+- name: Створити каталог правил оповіщень
+  ansible.builtin.file:
+    path: /etc/prometheus/rules
+    state: directory
+    mode: "0755"
+
+- name: Встановити правила оповіщень (з перевіркою promtool)
+  ansible.builtin.template:
+    src: helpdesk-alerts.yml.j2
+    dest: /etc/prometheus/rules/helpdesk-alerts.yml
+    mode: "0644"
+    validate: promtool check rules %s
+  notify: Перечитати конфігурацію Prometheus
+
+- name: Сформувати конфігурацію збору метрик (з перевіркою promtool)
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+    mode: "0644"
+    validate: promtool check config --syntax-only %s
+  notify: Перечитати конфігурацію Prometheus
+
+- name: Налаштувати параметри запуску Prometheus
+  ansible.builtin.copy:
+    content: |
+      # Керується Ansible (роль prometheus) — ручні зміни буде перезаписано
+      ARGS="--storage.tsdb.retention.time={{ prometheus_retention }} --web.enable-lifecycle"
+    dest: /etc/default/prometheus
+    mode: "0644"
+  notify: Перезапустити Prometheus
+
+- name: Запустити Prometheus
+  ansible.builtin.systemd_service:
+    name: prometheus
+    state: started
+    enabled: true
+
+- name: Застосувати зміни конфігурації
+  ansible.builtin.meta: flush_handlers
+
+- name: Дочекатися готовності Prometheus
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ prometheus_port }}/-/ready"
+  register: prometheus_ready
+  until: prometheus_ready.status == 200
+  retries: 30
+  delay: 2

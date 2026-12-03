@@ -1,0 +1,131 @@
+---
+# Безперервне розгортання (CD) нової версії застосунку без простою:
+#   1) збірка артефакту (wheel) на керуючому вузлі;
+#   2) поетапне (rolling) оновлення серверів по одному:
+#      вивід вузла з балансування -> оновлення -> health check -> повернення.
+# Використання:  ansible-playbook deploy.yml
+
+- name: "Етап збірки: формування артефакту застосунку"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    app_src_dir: "{{ playbook_dir }}/../app"
+    dist_dir: "{{ playbook_dir }}/../dist"
+    build_python: python3
+  tasks:
+    - name: Визначити версію застосунку з вихідного коду
+      ansible.builtin.set_fact:
+        helpdesk_version: >-
+          {{ lookup('ansible.builtin.file', app_src_dir ~ '/helpdesk/__init__.py')
+             | regex_search('__version__ = "([^"]+)"', '\1') | first }}
+
+    - name: Визначити поточний коміт Git
+      ansible.builtin.command: git rev-parse --short HEAD
+      args:
+        chdir: "{{ app_src_dir }}"
+      register: git_rev
+      changed_when: false
+      failed_when: false
+
+    - name: Перевірити наявність незакомічених змін у коді застосунку
+      ansible.builtin.command: git status --porcelain -- .
+      args:
+        chdir: "{{ app_src_dir }}"
+      register: git_dirty
+      changed_when: false
+      failed_when: false
+
+    - name: Сформувати ідентифікатор релізу
+      ansible.builtin.set_fact:
+        helpdesk_git_sha: >-
+          {{ (git_rev.stdout if git_rev.rc == 0 else 'nogit')
+             ~ ('-dirty' if (git_dirty.stdout | default('')) | length > 0 else '') }}
+
+    - name: Очистити каталог артефактів
+      ansible.builtin.file:
+        path: "{{ dist_dir }}"
+        state: absent
+
+    - name: Зібрати wheel-пакет застосунку
+      ansible.builtin.command:
+        argv: [ "{{ build_python }}", -m, pip, wheel, --no-deps, --quiet, --wheel-dir, "{{ dist_dir }}", "{{ app_src_dir }}" ]
+      environment:
+        # відтворювана збірка: однаковий код -> побітово однаковий артефакт
+        SOURCE_DATE_EPOCH: "1767225600"
+      changed_when: true
+
+    - name: Знайти зібраний артефакт
+      ansible.builtin.find:
+        paths: "{{ dist_dir }}"
+        patterns: "helpdesk-*.whl"
+      register: wheel_files
+      failed_when: wheel_files.matched != 1
+
+    - name: Обчислити контрольну суму артефакту
+      ansible.builtin.stat:
+        path: "{{ wheel_files.files[0].path }}"
+        checksum_algorithm: sha1
+      register: wheel_stat
+
+    - name: Зафіксувати параметри релізу
+      ansible.builtin.set_fact:
+        helpdesk_wheel_path: "{{ wheel_files.files[0].path }}"
+        helpdesk_wheel_sha1: "{{ wheel_stat.stat.checksum }}"
+        helpdesk_release_id: "{{ helpdesk_version }}-{{ helpdesk_git_sha }}"
+
+    - name: Показати параметри релізу
+      ansible.builtin.debug:
+        msg: "Реліз {{ helpdesk_release_id }}, артефакт {{ helpdesk_wheel_path | basename }}"
+
+- name: "Етап розгортання: rolling update серверів застосунку"
+  hosts: app
+  serial: 1                 # по одному вузлу — інші в цей час обслуговують користувачів
+  max_fail_percentage: 0    # зупинити розгортання при першій помилці
+  vars:
+    helpdesk_home: /opt/helpdesk
+  pre_tasks:
+    - name: Визначити активний реліз на вузлі
+      ansible.builtin.stat:
+        path: "{{ helpdesk_home }}/current"
+      register: active_release
+
+    - name: Перевірити контрольну суму розгорнутого артефакту
+      ansible.builtin.stat:
+        path: "{{ helpdesk_home }}/artifacts/{{ hostvars['localhost']['helpdesk_wheel_path'] | basename }}"
+        checksum_algorithm: sha1
+      register: deployed_wheel
+
+    - name: Визначити, чи потребує вузол оновлення
+      ansible.builtin.set_fact:
+        helpdesk_up_to_date: >-
+          {{ (active_release.stat.lnk_source | default('')) == helpdesk_home ~ '/releases/' ~ hostvars['localhost']['helpdesk_release_id']
+             and (deployed_wheel.stat.checksum | default('')) == hostvars['localhost']['helpdesk_wheel_sha1'] }}
+
+    - name: Вивести вузол з балансування навантаження
+      ansible.builtin.include_role:
+        name: nginx_lb
+        tasks_from: upstream
+        apply:
+          delegate_to: "{{ lb_host }}"
+      vars:
+        nginx_drained_hosts: ["{{ inventory_hostname }}"]
+      loop: "{{ groups['loadbalancer'] }}"
+      loop_control:
+        loop_var: lb_host
+      when: not helpdesk_up_to_date | bool
+  roles:
+    - helpdesk_app
+  post_tasks:
+    - name: Повернути вузол у балансування навантаження
+      ansible.builtin.include_role:
+        name: nginx_lb
+        tasks_from: upstream
+        apply:
+          delegate_to: "{{ lb_host }}"
+      vars:
+        nginx_drained_hosts: []
+      loop: "{{ groups['loadbalancer'] }}"
+      loop_control:
+        loop_var: lb_host

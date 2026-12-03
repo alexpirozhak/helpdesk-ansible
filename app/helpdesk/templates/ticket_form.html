@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Нова заявка{% endblock %}
+{% block content %}
+<h1>Нова заявка</h1>
+{% if errors %}
+<div class="alert alert-error">
+  <b>Перевірте дані форми:</b>
+  <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+<form class="form" method="post" action="/tickets">
+  <label>Тема заявки *<input name="title" required minlength="3" maxlength="200" value="{{ form.title or '' }}"></label>
+  <label>Заявник (ПІБ) *<input name="requester" required minlength="2" maxlength="100" value="{{ form.requester or '' }}"></label>
+  <div class="row">
+    <label>Категорія
+      <select name="category">
+        {% for key, label in CATEGORY_LABELS.items() %}
+        <option value="{{ key }}" {% if form.category == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Пріоритет
+      <select name="priority">
+        {% for key, label in PRIORITY_LABELS.items() %}
+        <option value="{{ key }}" {% if (form.priority or 'medium') == key %}selected{% endif %}>{{ label }} (SLA {{ SLA_HOURS[key] }} год)</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+  <label>Опис проблеми<textarea name="description" rows="6" maxlength="5000">{{ form.description or '' }}</textarea></label>
+  <button class="btn btn-primary" type="submit">Створити заявку</button>
+</form>
+{% endblock %}

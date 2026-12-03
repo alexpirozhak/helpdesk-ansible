@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Заявка #{{ ticket.id }}{% endblock %}
+{% block content %}
+{% if msg %}<div class="alert alert-ok">{{ msg }}</div>{% endif %}
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+<h1>#{{ ticket.id }}. {{ ticket.title }}</h1>
+<div class="detail">
+  <div class="meta">
+    <p><b>Статус:</b> <span class="badge s-{{ ticket.status }}">{{ STATUS_LABELS[ticket.status] }}</span></p>
+    <p><b>Пріоритет:</b> <span class="badge p-{{ ticket.priority }}">{{ PRIORITY_LABELS[ticket.priority] }}</span></p>
+    <p><b>Категорія:</b> {{ CATEGORY_LABELS.get(ticket.category, ticket.category) }}</p>
+    <p><b>Заявник:</b> {{ ticket.requester }}</p>
+    <p><b>Виконавець:</b> {{ ticket.assignee or "не призначено" }}</p>
+    <p><b>Створено:</b> {{ ticket.created_at | dt }}</p>
+    <p><b>Термін SLA:</b> {{ ticket.sla_deadline | dt }}
+      {% if ticket.is_overdue %}<span class="badge p-critical">прострочено</span>{% endif %}</p>
+    {% if ticket.resolved_at %}<p><b>Вирішено:</b> {{ ticket.resolved_at | dt }}</p>{% endif %}
+  </div>
+  <div class="actions">
+    {% if transitions %}
+    <form method="post" action="/tickets/{{ ticket.id }}/status" class="inline">
+      <select name="status">
+        {% for s in transitions %}<option value="{{ s }}">{{ STATUS_LABELS[s] }}</option>{% endfor %}
+      </select>
+      <button class="btn" type="submit">Змінити статус</button>
+    </form>
+    {% endif %}
+    <form method="post" action="/tickets/{{ ticket.id }}/assign" class="inline">
+      <input name="assignee" placeholder="Виконавець" value="{{ ticket.assignee or '' }}">
+      <button class="btn" type="submit">Призначити</button>
+    </form>
+  </div>
+</div>
+<h2>Опис</h2>
+<p class="description">{{ ticket.description or "Опис відсутній" }}</p>
+
+<h2>Коментарі ({{ ticket.comments | length }})</h2>
+{% for c in ticket.comments %}
+<div class="comment"><b>{{ c.author }}</b> <span class="muted">{{ c.created_at | dt }}</span><p>{{ c.body }}</p></div>
+{% else %}
+<p class="muted">Коментарів ще немає.</p>
+{% endfor %}
+<form class="form" method="post" action="/tickets/{{ ticket.id }}/comments">
+  <label>Автор<input name="author" required minlength="2" maxlength="100"></label>
+  <label>Коментар<textarea name="body" rows="3" required></textarea></label>
+  <button class="btn" type="submit">Додати коментар</button>
+</form>
+<p><a href="/">← До списку заявок</a></p>
+{% endblock %}

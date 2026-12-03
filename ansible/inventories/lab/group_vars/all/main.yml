@@ -1,0 +1,29 @@
+---
+# ---------- Загальні параметри середовища ----------
+env_name: lab
+timezone: Europe/Kyiv
+
+# Адреси, за якими сервіси доступні з керуючого вузла (ноутбука).
+# На лабораторному стенді це пробросені порти Docker.
+public_app_url: "http://127.0.0.1:8080"
+public_grafana_url: "http://127.0.0.1:3000"
+public_prometheus_url: "http://127.0.0.1:9090"
+
+# ---------- Застосунок ----------
+helpdesk_port: 8000
+helpdesk_db_name: helpdesk
+helpdesk_db_user: helpdesk
+helpdesk_db_password: "{{ vault_helpdesk_db_password }}"
+helpdesk_seed_demo_data: true
+helpdesk_keep_releases: 3
+
+# ---------- PostgreSQL ----------
+postgresql_version: 16
+postgres_exporter_user: postgres_exporter
+postgres_exporter_password: "{{ vault_postgres_exporter_password }}"
+
+# ---------- Моніторинг ----------
+prometheus_scrape_interval: 10s
+prometheus_retention: 15d
+grafana_admin_user: admin
+grafana_admin_password: "{{ vault_grafana_admin_password }}"

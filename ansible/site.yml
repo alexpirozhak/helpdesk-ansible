@@ -1,0 +1,34 @@
+---
+# Повне розгортання інфраструктури та застосунку HelpDesk з нуля.
+# Використання:  ansible-playbook site.yml
+# Окремі частини: ansible-playbook site.yml --tags database|loadbalancer|app|monitoring
+
+- name: Базове налаштування всіх серверів
+  hosts: all
+  roles:
+    - common
+    - node_exporter
+  tags: [base]
+
+- name: Сервер бази даних PostgreSQL
+  hosts: database
+  roles:
+    - postgresql
+  tags: [database]
+
+- name: Балансувальник навантаження Nginx
+  hosts: loadbalancer
+  roles:
+    - nginx_lb
+  tags: [loadbalancer]
+
+- name: Збірка та розгортання застосунку
+  ansible.builtin.import_playbook: deploy.yml
+  tags: [app]
+
+- name: Система моніторингу Prometheus + Grafana
+  hosts: monitoring
+  roles:
+    - prometheus
+    - grafana
+  tags: [monitoring]

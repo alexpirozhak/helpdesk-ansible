@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: helpdesk_app
+  author: Пірожак Олександр
+  description: Розгортання Python-застосунку HelpDesk
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions: [jammy, noble]
+dependencies: []

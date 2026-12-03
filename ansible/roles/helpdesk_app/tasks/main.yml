@@ -1,0 +1,132 @@
+---
+- name: Встановити Python та модуль venv
+  ansible.builtin.apt:
+    name:
+      - python3
+      - python3-venv
+      - python3-packaging  # потрібен модулю ansible.builtin.pip
+    state: present
+    install_recommends: false
+
+- name: Створити системну групу застосунку
+  ansible.builtin.group:
+    name: "{{ helpdesk_user }}"
+    system: true
+
+- name: Створити системного користувача застосунку (без входу в систему)
+  ansible.builtin.user:
+    name: "{{ helpdesk_user }}"
+    group: "{{ helpdesk_user }}"
+    system: true
+    home: "{{ helpdesk_home }}"
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Створити каталоги застосунку
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode | default('0755') }}"
+  loop:
+    - { path: "{{ helpdesk_home }}" }
+    - { path: "{{ helpdesk_releases_dir }}" }
+    - { path: "{{ helpdesk_artifacts_dir }}" }
+    - { path: "{{ helpdesk_config_dir }}", group: "{{ helpdesk_user }}", mode: "0750" }
+
+- name: Визначити каталог релізу
+  ansible.builtin.set_fact:
+    helpdesk_release_dir: "{{ helpdesk_releases_dir }}/{{ helpdesk_release_id }}"
+
+- name: Скопіювати артефакт збірки (wheel) на сервер
+  ansible.builtin.copy:
+    src: "{{ helpdesk_wheel_path }}"
+    dest: "{{ helpdesk_artifacts_dir }}/{{ helpdesk_wheel_path | basename }}"
+    mode: "0644"
+  register: helpdesk_wheel
+
+- name: Встановити застосунок і залежності у віртуальне середовище релізу
+  ansible.builtin.pip:
+    name: "{{ helpdesk_artifacts_dir }}/{{ helpdesk_wheel_path | basename }}"
+    virtualenv: "{{ helpdesk_release_dir }}/venv"
+    virtualenv_command: /usr/bin/python3 -m venv
+
+- name: Перевстановити пакет, якщо артефакт змінився без зміни версії
+  ansible.builtin.command: >-
+    {{ helpdesk_release_dir }}/venv/bin/pip install --no-deps --force-reinstall
+    {{ helpdesk_artifacts_dir }}/{{ helpdesk_wheel_path | basename }}
+  when: helpdesk_wheel.changed
+  changed_when: true
+
+- name: Сформувати файл змінних середовища (містить секрети)
+  ansible.builtin.template:
+    src: helpdesk.env.j2
+    dest: "{{ helpdesk_config_dir }}/helpdesk.env"
+    owner: root
+    group: "{{ helpdesk_user }}"
+    mode: "0640"
+  notify: Перезапустити HelpDesk
+
+- name: Встановити systemd-юніт сервісу
+  ansible.builtin.template:
+    src: helpdesk.service.j2
+    dest: /etc/systemd/system/helpdesk.service
+    mode: "0644"
+  notify: Перезапустити HelpDesk
+
+- name: Створити/оновити схему бази даних
+  ansible.builtin.command: "{{ helpdesk_release_dir }}/venv/bin/helpdesk-admin init-db"
+  environment:
+    HELPDESK_DATABASE_URL: "{{ helpdesk_database_url }}"
+  run_once: true
+  changed_when: false
+
+- name: Заповнити БД демонстраційними даними (лише порожню)
+  ansible.builtin.command: "{{ helpdesk_release_dir }}/venv/bin/helpdesk-admin seed --if-empty --count 30"
+  environment:
+    HELPDESK_DATABASE_URL: "{{ helpdesk_database_url }}"
+  run_once: true
+  register: helpdesk_seed
+  changed_when: "'created' in helpdesk_seed.stdout"
+  when: helpdesk_seed_demo_data | bool
+
+- name: Активувати реліз (атомарне перемикання символьного посилання current)
+  ansible.builtin.file:
+    src: "{{ helpdesk_release_dir }}"
+    dest: "{{ helpdesk_current_link }}"
+    state: link
+    force: true
+  notify: Перезапустити HelpDesk
+
+- name: Увімкнути автозапуск сервісу
+  ansible.builtin.systemd_service:
+    name: helpdesk
+    enabled: true
+    daemon_reload: true
+
+- name: Застосувати відкладені перезапуски
+  ansible.builtin.meta: flush_handlers
+
+- name: Переконатися, що сервіс запущено
+  ansible.builtin.systemd_service:
+    name: helpdesk
+    state: started
+
+- name: Перевірка готовності (health check)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ helpdesk_port }}/health"
+    return_content: true
+  register: helpdesk_health
+  until: helpdesk_health.status == 200 and helpdesk_health.json.git_sha == helpdesk_git_sha
+  retries: 30
+  delay: 2
+
+- name: Показати результат перевірки
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: HelpDesk {{ helpdesk_health.json.version }} ({{ helpdesk_health.json.git_sha }})
+      — БД {{ helpdesk_health.json.database }}
+
+- name: Прибрати застарілі релізи
+  ansible.builtin.import_tasks: cleanup.yml

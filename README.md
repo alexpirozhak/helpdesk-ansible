@@ -1,5 +1,7 @@
 # HelpDesk + Ansible: розгортання Python-ІС без простою
 
+[![CI/CD](https://github.com/alexpirozhak/helpdesk-ansible/actions/workflows/ci.yml/badge.svg)](https://github.com/alexpirozhak/helpdesk-ansible/actions/workflows/ci.yml)
+
 Курсова робота з дисципліни «Розгортання інформаційних систем»
 (НУ «Львівська політехніка», група РІ-41, Пірожак Олександр).
 Тема: **«Розгортання інформаційної системи створеної засобами Python з використанням інструменту Ansible»**.
@@ -30,6 +32,7 @@
 Потрібно: Docker Desktop, Python 3.10+, Git, make.
 
 ```bash
+git clone https://github.com/alexpirozhak/helpdesk-ansible.git && cd helpdesk-ansible
 make setup && source .venv/bin/activate   # Ansible, ansible-lint, колекції, пароль Vault
 make lab-up                               # 5 серверів у Docker
 make deploy-all                           # повне розгортання (2–4 хв)

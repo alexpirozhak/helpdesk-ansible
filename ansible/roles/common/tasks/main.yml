@@ -1,8 +1,16 @@
 ---
+# Мінімальні образи (Docker, хмарні) мають порожній /var/lib/apt/lists при «свіжій» мітці часу,
+# тому cache_valid_time сам по собі пропустив би оновлення — і пакети були б «не знайдені».
+- name: Перевірити наявність списків пакетів APT
+  ansible.builtin.find:
+    paths: /var/lib/apt/lists
+    patterns: "*_Packages*"
+  register: common_apt_lists
+
 - name: Оновити кеш пакетів APT
   ansible.builtin.apt:
     update_cache: true
-    cache_valid_time: 3600
+    cache_valid_time: "{{ 3600 if common_apt_lists.matched > 0 else 0 }}"
 
 - name: Встановити базові пакети
   ansible.builtin.apt:

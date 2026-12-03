@@ -52,11 +52,11 @@ def target(expr: str, legend: str = "", ref: str = "A", instant: bool = False) -
 
 
 def stat(title, expr, unit="short", legend="", thresholds=None, decimals=None, text_mode="auto", color="value",
-         desc=""):
+         desc="", instant=False):
     steps = thresholds or [{"color": "green", "value": None}]
     p = {
         "type": "stat", "title": title, "description": desc,
-        "targets": [target(expr, legend)],
+        "targets": [target(expr, legend, instant=instant)],
         "fieldConfig": {"defaults": {"unit": unit, "thresholds": {"mode": "absolute", "steps": steps},
                                      "color": {"mode": "thresholds"}}, "overrides": []},
         "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
@@ -144,7 +144,7 @@ def overview() -> dict:
                  thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1},
                              {"color": "red", "value": 10}]), 4, 4)
     lay.add(stat("Розгорнута версія", "max by (instance, version, git_sha) (helpdesk_app_info)",
-                 legend="{{instance}}: v{{version}} ({{git_sha}})", text_mode="name", color="none",
+                 legend="{{instance}}: v{{version}} ({{git_sha}})", text_mode="name", color="none", instant=True,
                  desc="Версія застосунку на кожному вузлі (мітки метрики helpdesk_app_info)"), 12, 4)
     lay.add(timeline("Доступність екземплярів", 'up{job="helpdesk"}', "{{instance}}",
                      desc="Історія доступності — видно перезапуски під час rolling update"), 12, 4)

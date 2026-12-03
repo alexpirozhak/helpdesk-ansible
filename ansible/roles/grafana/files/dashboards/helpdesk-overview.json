@@ -424,7 +424,9 @@
           },
           "expr": "max by (instance, version, git_sha) (helpdesk_app_info)",
           "legendFormat": "{{instance}}: v{{version}} ({{git_sha}})",
-          "refId": "A"
+          "refId": "A",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {

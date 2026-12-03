@@ -16,8 +16,9 @@ help: ## Показати список команд
 setup: vault-pass ## Встановити Ansible, лінтери та залежності застосунку у .venv
 	python3 -m venv $(VENV)
 	$(VENV)/bin/pip install -q --upgrade pip
-	$(VENV)/bin/pip install -q "ansible-core>=2.16" ansible-lint -e "app[dev]"
-	$(VENV)/bin/ansible-galaxy collection install -r $(ANSIBLE_DIR)/requirements.yml
+	$(VENV)/bin/pip install -q "ansible-core>=2.16" ansible-lint certifi -e "app[dev]"
+	# SSL_CERT_FILE: Python з python.org на macOS не має кореневих сертифікатів за замовчуванням
+	SSL_CERT_FILE="$$($(PY) -m certifi)" $(VENV)/bin/ansible-galaxy collection install -r $(ANSIBLE_DIR)/requirements.yml
 	@echo "Готово. Активуйте середовище: source $(VENV)/bin/activate"
 
 vault-pass: ## Створити файл пароля Ansible Vault для лабораторного середовища
